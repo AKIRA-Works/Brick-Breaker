@@ -48,13 +48,26 @@
     height: 100%;
   }
 
+  /* Safe-area measurement probe for standalone PWA */
+  #safe-area-probe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    visibility: hidden;
+    pointer-events: none;
+  }
+
   /* Top HUD */
   #hud {
     position: absolute;
     top: 0;
     left: 0;
     width: 100%;
-    padding: max(10px, env(safe-area-inset-top)) 10px 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px 8px;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -69,7 +82,7 @@
   }
 
   .hud-box {
-    background: rgba(9, 13, 22, 0.76);
+    background: rgba(9, 13, 22, 0.82);
     border: 1px solid rgba(0, 240, 255, 0.25);
     border-radius: 8px;
     padding: 4px 8px;
@@ -119,7 +132,7 @@
     gap: 4px;
     align-items: center;
     padding: 6px 7px;
-    background: rgba(9, 13, 22, 0.76);
+    background: rgba(9, 13, 22, 0.82);
     border: 1px solid rgba(255, 42, 133, 0.3);
     border-radius: 8px;
   }
@@ -164,7 +177,7 @@
   #fast-btn {
     position: absolute;
     right: 10px;
-    bottom: 22px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
     width: 64px;
     height: 54px;
     border-radius: 12px;
@@ -202,13 +215,13 @@
   .overlay {
     position: absolute;
     inset: 0;
-    background: rgba(6, 10, 18, 0.86);
+    background: rgba(6, 10, 18, 0.88);
     backdrop-filter: blur(7px);
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    padding: 20px;
+    padding: calc(env(safe-area-inset-top, 0px) + 16px) 20px calc(env(safe-area-inset-bottom, 0px) + 16px);
     text-align: center;
     z-index: 20;
     cursor: pointer;
@@ -219,8 +232,8 @@
   }
 
   #app-icon-preview {
-    width: 64px;
-    height: 64px;
+    width: 62px;
+    height: 62px;
     border-radius: 15px;
     margin-bottom: 10px;
     box-shadow: 0 0 22px rgba(0, 240, 255, 0.45);
@@ -422,6 +435,7 @@
 <body>
 
 <div id="game-wrapper">
+  <div id="safe-area-probe"></div>
   <canvas id="gameCanvas"></canvas>
 
   <!-- HUD -->
@@ -502,7 +516,7 @@
   <!-- Pause Overlay -->
   <div class="overlay hidden" id="pause-overlay">
     <div class="title-badge">GAME PAUSED</div>
-    <div class="game-title" style="font-size: 30px;">一時停止 & 設定</div>
+    <div class="game-title" style="font-size: 30px;">一時停止 &amp; 設定</div>
 
     <div class="settings-card" id="settings-panel">
       <div class="setting-row" style="flex-direction: column; align-items: stretch;">
@@ -582,11 +596,9 @@
     c.height = size;
     const g = c.getContext('2d');
 
-    // Background
     g.fillStyle = '#070b14';
     g.fillRect(0, 0, size, size);
 
-    // Subtle Grid
     g.strokeStyle = 'rgba(0, 240, 255, 0.12)';
     g.lineWidth = 2;
     for (let i = 48; i < size; i += 48) {
@@ -600,7 +612,6 @@
       g.stroke();
     }
 
-    // Dual-Tone Outer Neon Frame
     const frameGrad = g.createLinearGradient(0, 0, size, size);
     frameGrad.addColorStop(0, '#00f0ff');
     frameGrad.addColorStop(1, '#ff2a85');
@@ -614,7 +625,6 @@
     g.stroke();
     g.restore();
 
-    // Neon Bricks
     const brickColors = ['#00f0ff', '#ff2a85', '#ffd166', '#00f0ff'];
     for (let r = 0; r < 2; r++) {
       for (let col = 0; col < 4; col++) {
@@ -632,7 +642,6 @@
       }
     }
 
-    // Glowing Ball & Trail
     g.save();
     const trailGrad = g.createLinearGradient(170, 390, 265, 290);
     trailGrad.addColorStop(0, 'rgba(0, 240, 255, 0)');
@@ -653,7 +662,6 @@
     g.fill();
     g.restore();
 
-    // Neon Paddle
     g.save();
     g.shadowBlur = 22;
     g.shadowColor = '#00f0ff';
@@ -666,7 +674,6 @@
     g.fillRect(336, 416, 22, 18);
     g.restore();
 
-    // Title Text
     g.save();
     g.textAlign = 'center';
     g.font = '900 72px sans-serif';
@@ -773,7 +780,6 @@
   let bgmTimerId = null;
   let bgmStep = 0;
 
-  // Chill cyber synthwave bass/arp loop notes (Hz)
   const BGM_NOTES = [
     110.00, 110.00, 130.81, 146.83,
     164.81, 146.83, 130.81, 98.00,
@@ -877,6 +883,8 @@
 
   // --- DOM Elements ---
   const wrapper = document.getElementById('game-wrapper');
+  const safeProbeEl = document.getElementById('safe-area-probe');
+  const hudEl = document.getElementById('hud');
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -900,19 +908,25 @@
   const bgmToggleBtn = document.getElementById('bgm-toggle-btn');
   const vibToggleBtn = document.getElementById('vib-toggle-btn');
 
-  // --- Layout & Canvas Dimensions ---
+  // --- Layout & Dynamic Safe-Area Dimensions ---
   let W = 390;
   let H = 760;
   let DPR = 1;
 
-  const TOUCH_ZONE_HEIGHT = 98;
+  const BASE_TOUCH_ZONE_HEIGHT = 96;
   const PADDLE_OFFSET_FROM_DEFENSE = 24;
-  let defenseLineY = H - TOUCH_ZONE_HEIGHT;
+  let safeBottomInset = 0;
+  let touchZoneHeight = BASE_TOUCH_ZONE_HEIGHT;
+  let playfieldTopY = 58;
+  let brickTopMargin = 74;
+  let defenseLineY = H - touchZoneHeight;
   let paddleY = defenseLineY - PADDLE_OFFSET_FROM_DEFENSE;
 
   function resizeCanvas() {
     const rect = wrapper.getBoundingClientRect();
     const prevW = W;
+    const prevBrickTop = brickTopMargin;
+
     W = Math.max(280, rect.width);
     H = Math.max(480, rect.height);
     DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -921,8 +935,30 @@
     canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-    defenseLineY = H - TOUCH_ZONE_HEIGHT;
+    // Measure actual safe-area insets and HUD bottom edge dynamically
+    const probeStyle = getComputedStyle(safeProbeEl);
+    const safeTopInset = parseFloat(probeStyle.paddingTop) || 0;
+    safeBottomInset = parseFloat(probeStyle.paddingBottom) || 0;
+
+    const hudRect = hudEl.getBoundingClientRect();
+    const measuredHudBottom = hudRect.height > 0
+      ? hudRect.bottom - rect.top
+      : safeTopInset + 48;
+
+    playfieldTopY = Math.round(Math.max(54, measuredHudBottom + 6));
+    brickTopMargin = playfieldTopY + 14;
+
+    touchZoneHeight = BASE_TOUCH_ZONE_HEIGHT + Math.round(safeBottomInset);
+    defenseLineY = H - touchZoneHeight;
     paddleY = defenseLineY - PADDLE_OFFSET_FROM_DEFENSE;
+
+    // Shift existing bricks if safe-area settled asynchronously after boot
+    const deltaBrickTop = brickTopMargin - prevBrickTop;
+    if (bricks && bricks.length > 0 && Math.abs(deltaBrickTop) > 0.5) {
+      for (const br of bricks) {
+        br.y += deltaBrickTop;
+      }
+    }
 
     if (paddle && prevW > 0) {
       paddle.x = clamp((paddle.x / prevW) * W, paddle.w / 2 + 8, W - paddle.w / 2 - 8);
@@ -1118,13 +1154,14 @@
   ];
 
   function generateStage(stageNum) {
+    resizeCanvas();
     bricks = [];
-    const topMargin = 74;
     const sideMargin = 14;
     const gap = 5;
     const cols = 7;
     const brickW = (W - sideMargin * 2 - gap * (cols - 1)) / cols;
-    const brickH = 20;
+    const availablePlayHeight = Math.max(240, paddleY - brickTopMargin);
+    const brickH = availablePlayHeight < 340 ? 18 : 20;
     const rows = Math.min(8, 5 + Math.floor((stageNum - 1) / 2));
     const pattern = (stageNum - 1) % 5;
 
@@ -1134,7 +1171,6 @@
       const rowMoveSpeed = 42 + Math.min(35, stageNum * 4);
 
       for (let c = 0; c < cols; c++) {
-        // Leave gap on moving rows so bricks have room to slide
         if (isMovingRow && (c === 0 || c === cols - 1)) continue;
 
         if (!isMovingRow) {
@@ -1151,7 +1187,7 @@
         }
 
         const x = sideMargin + c * (brickW + gap);
-        const y = topMargin + r * (brickH + gap);
+        const y = brickTopMargin + r * (brickH + gap);
 
         let type = isMovingRow ? 'MOVE' : 'NORMAL';
         let hp = 1;
@@ -1194,7 +1230,7 @@
     if (bricks.length === 0) {
       bricks.push({
         x: W / 2 - 30,
-        y: 120,
+        y: brickTopMargin + 20,
         w: 60,
         h: 22,
         row: 0,
@@ -1458,6 +1494,7 @@
   function startNewGame() {
     initAudio();
     startBGM();
+    resizeCanvas();
     score = 0;
     stage = 1;
     lives = 3;
@@ -1572,7 +1609,6 @@
     }
   });
 
-  // Prevent Pause Overlay background tap from closing when interacting with settings card
   const settingsPanel = document.getElementById('settings-panel');
   settingsPanel.addEventListener('pointerdown', (e) => e.stopPropagation());
   settingsPanel.addEventListener('touchstart', (e) => e.stopPropagation());
@@ -1601,7 +1637,6 @@
     if (settings.vibrationEnabled) vibrate(15);
   });
 
-  // Fast Forward Button Multi-Touch Events
   fastBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1611,7 +1646,6 @@
     vibrate(8);
   }, { passive: false });
 
-  // Canvas Pointer Controls (Relative Thumb Drag + Aiming)
   canvas.addEventListener('pointerdown', (e) => {
     if (gameState !== 'PLAYING') return;
     e.preventDefault();
@@ -1680,7 +1714,6 @@
   window.addEventListener('pointerup', handlePointerRelease);
   window.addEventListener('pointercancel', handlePointerRelease);
 
-  // Keyboard Support
   window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
       keys.left = true;
@@ -1753,7 +1786,6 @@
       }
     }
 
-    // Prevent moving bricks on the same row from overlapping each other
     moving.sort((a, b) => a.x - b.x);
     for (let i = 0; i < moving.length - 1; i++) {
       const left = moving[i];
@@ -1816,12 +1848,10 @@
     const speedMultiplier = isFastForward ? 1.8 : 1.0;
     const scaledDt = dt * timeScale * speedMultiplier;
 
-    // Keyboard paddle movement
     const keySpeed = 480;
     if (keys.left) paddle.x -= keySpeed * dt;
     if (keys.right) paddle.x += keySpeed * dt;
 
-    // Paddle powerup/debuff timers
     if (paddle.wideTimer > 0) {
       paddle.wideTimer = Math.max(0, paddle.wideTimer - scaledDt);
       if (paddle.wideTimer === 0) syncPaddleWidth();
@@ -1836,14 +1866,12 @@
     paddle.vx = dt > 0 ? (paddle.x - paddle.prevX) / dt : 0;
     paddle.prevX = paddle.x;
 
-    // Moving bricks & brick timers
     updateMovingBricks(scaledDt);
     for (const br of bricks) {
       if (br.hitCooldown > 0) br.hitCooldown = Math.max(0, br.hitCooldown - scaledDt);
       if (br.flashTimer > 0) br.flashTimer = Math.max(0, br.flashTimer - dt);
     }
 
-    // Sub-stepped Ball Physics (extra steps during fast-forward to prevent tunneling)
     const SUBSTEPS = isFastForward ? 6 : 4;
     const subDt = scaledDt / SUBSTEPS;
     const remainingBricks = bricks.length;
@@ -1883,9 +1911,9 @@
           applySmartEndgameBias(b, targetSpeed);
         }
 
-        // Top Wall
-        if (b.y - b.r < 54) {
-          b.y = 54 + b.r;
+        // Dynamic Top Wall (always safely below HUD / Notch)
+        if (b.y - b.r < playfieldTopY) {
+          b.y = playfieldTopY + b.r;
           b.vy = Math.abs(b.vy);
           b.wallBounceStreak++;
           sfx.wall();
@@ -1923,7 +1951,6 @@
             updateHUD();
           }
 
-          // Detect Just-Reflection (fast paddle motion right before impact)
           const recentSwipe = performance.now() - paddle.lastFastSwipeTime < 130;
           const isJustReflection = Math.abs(paddle.vx) >= 240 || recentSwipe;
           b.critActive = isJustReflection;
@@ -2028,7 +2055,6 @@
       }
     }
 
-    // All balls lost -> Lose life
     if (balls.length === 0 && gameState === 'PLAYING') {
       lives--;
       combo = 0;
@@ -2048,7 +2074,6 @@
       }
     }
 
-    // Power-ups update
     for (let i = powerups.length - 1; i >= 0; i--) {
       const p = powerups[i];
       p.y += p.vy * scaledDt;
@@ -2130,30 +2155,30 @@
     ctx.fillStyle = '#090d16';
     ctx.fillRect(0, 0, W, H);
 
-    // Cyber Grid
+    // Cyber Grid inside playfield
     ctx.strokeStyle = isFastForward ? 'rgba(255, 209, 102, 0.08)' : 'rgba(0, 240, 255, 0.05)';
     ctx.lineWidth = 1;
     const gridSize = 32;
     for (let x = 0; x <= W; x += gridSize) {
       ctx.beginPath();
-      ctx.moveTo(x, 0);
+      ctx.moveTo(x, playfieldTopY);
       ctx.lineTo(x, defenseLineY);
       ctx.stroke();
     }
-    for (let y = gridOffset; y <= defenseLineY; y += gridSize) {
+    for (let y = playfieldTopY + gridOffset; y <= defenseLineY; y += gridSize) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
     }
 
-    // Playfield Side Borders
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
+    // Playfield Top & Side Borders (clearly marking ceiling below HUD)
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.32)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(4, 52);
-    ctx.lineTo(4, defenseLineY);
-    ctx.moveTo(W - 4, 52);
+    ctx.moveTo(4, defenseLineY);
+    ctx.lineTo(4, playfieldTopY);
+    ctx.lineTo(W - 4, playfieldTopY);
     ctx.lineTo(W - 4, defenseLineY);
     ctx.stroke();
 
@@ -2273,13 +2298,11 @@
     roundRect(ctx, pLeft, pTop, paddle.w, paddle.h, 6);
     ctx.fill();
 
-    // Edge Angle Markers
     ctx.shadowBlur = 0;
     ctx.fillStyle = isShrink ? '#ffd166' : '#ff2a85';
     ctx.fillRect(pLeft + 3, pTop + 2, 8, paddle.h - 4);
     ctx.fillRect(pLeft + paddle.w - 11, pTop + 2, 8, paddle.h - 4);
 
-    // Internal Timer Gauge
     if (isWide || isShrink || hasPierce) {
       const ratio = hasPierce
         ? Math.max(0, (balls.find(b => b.pierceTimer > 0)?.pierceTimer || 0) / PIERCE_DURATION)
@@ -2301,7 +2324,6 @@
       const ballColor = isPierce ? '#ff6b35' : isCrit ? '#ff85c0' : '#ffffff';
       const glowColor = isPierce ? '#ff3b30' : isCrit ? '#ff2a85' : '#00f0ff';
 
-      // Trail
       for (let t = 0; t < b.trail.length; t++) {
         const pt = b.trail[t];
         const ratio = (t + 1) / b.trail.length;
@@ -2315,7 +2337,6 @@
         ctx.fill();
       }
 
-      // Main Ball
       ctx.save();
       ctx.shadowBlur = isCrit ? 18 : 14;
       ctx.shadowColor = glowColor;
@@ -2324,7 +2345,6 @@
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Critical Electric Ring
       if (isCrit) {
         ctx.strokeStyle = '#00f0ff';
         ctx.lineWidth = 1.5;
@@ -2386,29 +2406,28 @@
     zoneGrad.addColorStop(0, 'rgba(0, 240, 255, 0.08)');
     zoneGrad.addColorStop(1, 'rgba(0, 240, 255, 0.02)');
     ctx.fillStyle = zoneGrad;
-    ctx.fillRect(0, defenseLineY, W, TOUCH_ZONE_HEIGHT);
+    ctx.fillRect(0, defenseLineY, W, touchZoneHeight);
 
+    const activeTouchH = BASE_TOUCH_ZONE_HEIGHT;
     if (touchGlowAlpha > 0) {
       const radGrad = ctx.createRadialGradient(
         touchGlowX,
-        defenseLineY + TOUCH_ZONE_HEIGHT * 0.48,
+        defenseLineY + activeTouchH * 0.48,
         4,
         touchGlowX,
-        defenseLineY + TOUCH_ZONE_HEIGHT * 0.48,
+        defenseLineY + activeTouchH * 0.48,
         56
       );
       radGrad.addColorStop(0, `rgba(0, 240, 255, ${0.32 * touchGlowAlpha})`);
       radGrad.addColorStop(1, 'rgba(0, 240, 255, 0)');
       ctx.fillStyle = radGrad;
-      ctx.fillRect(0, defenseLineY, W, TOUCH_ZONE_HEIGHT);
+      ctx.fillRect(0, defenseLineY, W, activeTouchH);
     }
 
-    // Paddle sync indicator bar inside Touch Zone
     ctx.fillStyle = 'rgba(0, 240, 255, 0.35)';
     roundRect(ctx, paddle.x - paddle.w * 0.35, defenseLineY + 8, paddle.w * 0.7, 3, 2);
     ctx.fill();
 
-    // Guide Text (shifted slightly left so it stays clear of Fast Forward button)
     ctx.fillStyle = 'rgba(125, 162, 196, 0.65)';
     ctx.font = '700 11px sans-serif';
     ctx.textAlign = 'center';
@@ -2416,16 +2435,16 @@
     const guideMsg = stuckBall
       ? '◀ スライドで狙い・離して発射 ▶'
       : '◀ SLIDE TO MOVE / スライド操作 ▶';
-    ctx.fillText(guideMsg, (W - 64) / 2, defenseLineY + TOUCH_ZONE_HEIGHT * 0.5);
+    ctx.fillText(guideMsg, (W - 64) / 2, defenseLineY + activeTouchH * 0.5);
     ctx.restore();
 
     // Fast-Forward HUD Watermark
     if (isFastForward) {
       ctx.save();
-      ctx.fillStyle = 'rgba(255, 209, 102, 0.25)';
+      ctx.fillStyle = 'rgba(255, 209, 102, 0.28)';
       ctx.font = '900 13px sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText('FAST FORWARD 1.8x >>', W - 14, 72);
+      ctx.fillText('FAST FORWARD 1.8x >>', W - 14, playfieldTopY + 18);
       ctx.restore();
     }
 
@@ -2483,6 +2502,9 @@
   updateSettingsUI();
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', resizeCanvas);
+  }
   requestAnimationFrame(loop);
 })();
 </script>
